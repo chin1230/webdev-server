@@ -1,23 +1,25 @@
+import { saveDatabase } from "../Database/persistence";
 import type { Express, Request, Response } from "express";
 import type Database from "../Database";
 import CoursesDao from "./dao";
 import EnrollmentsDao from "../Enrollments/dao";
 
-export default function CourseRoutes(
-  app: Express,
-  db: typeof Database,
-) {
+export default function CourseRoutes(app: Express, db: typeof Database) {
   const dao = CoursesDao(db);
   const enrollmentsDao = EnrollmentsDao(db);
+
+  function canEdit(user: { _id: string; role: string } | undefined, course: string) {
+    return (
+      user?.role === "FACULTY" &&
+      db.enrollments.some((e) => e.user === user._id && e.course === course)
+    );
+  }
 
   const findAllCourses = (req: Request, res: Response) => {
     res.json(dao.findAllCourses());
   };
 
-  const findCoursesForEnrolledUser = (
-    req: Request<{ userId: string }>,
-    res: Response,
-  ) => {
+  const findCoursesForEnrolledUser = (req: Request<{ userId: string }>, res: Response) => {
     let { userId } = req.params;
 
     if (userId === "current") {
@@ -31,6 +33,10 @@ export default function CourseRoutes(
       userId = currentUser._id;
     }
 
+    if (req.session.currentUser?._id !== userId) {
+      res.sendStatus(403);
+      return;
+    }
     res.json(dao.findCoursesForEnrolledUser(userId));
   };
 
@@ -42,32 +48,44 @@ export default function CourseRoutes(
       return;
     }
 
+    if (currentUser.role !== "FACULTY") {
+      res.sendStatus(403);
+      return;
+    }
     const newCourse = dao.createCourse(req.body);
 
-    enrollmentsDao.enrollUserInCourse(
-      currentUser._id,
-      newCourse._id,
-    );
+    enrollmentsDao.enrollUserInCourse(currentUser._id, newCourse._id);
 
+    saveDatabase();
     res.json(newCourse);
   };
 
-  const deleteCourse = (
-    req: Request<{ courseId: string }>,
-    res: Response,
-  ) => {
+  const deleteCourse = (req: Request<{ courseId: string }>, res: Response) => {
     const { courseId } = req.params;
 
+    if (!canEdit(req.session.currentUser, courseId)) {
+      res.sendStatus(403);
+      return;
+    }
     dao.deleteCourse(courseId);
+    const removed = new Set(
+      db.quizzes.filter((q) => q.course === courseId).map((q) => q._id),
+    );
+    db.quizzes = db.quizzes.filter((q) => q.course !== courseId);
+    db.questions = db.questions.filter((q) => !removed.has(q.quiz));
+    db.quizAttempts = db.quizAttempts.filter((a) => a.course !== courseId);
+    db.drafts = db.drafts.filter((a) => a.course !== courseId);
+    saveDatabase();
 
     res.sendStatus(200);
   };
 
-  const updateCourse = (
-    req: Request<{ courseId: string }>,
-    res: Response,
-  ) => {
+  const updateCourse = (req: Request<{ courseId: string }>, res: Response) => {
     const { courseId } = req.params;
+    if (!canEdit(req.session.currentUser, courseId)) {
+      res.sendStatus(403);
+      return;
+    }
     const saved = dao.updateCourse(courseId, req.body);
 
     if (!saved) {
@@ -77,6 +95,7 @@ export default function CourseRoutes(
       return;
     }
 
+    saveDatabase();
     res.json(saved);
   };
 

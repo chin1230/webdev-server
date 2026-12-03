@@ -1,3 +1,4 @@
+import { saveDatabase } from "../Database/persistence";
 import type { Express, Request, Response } from "express";
 import type Database from "../Database";
 import EnrollmentsDao from "./dao";
@@ -7,16 +8,10 @@ type EnrollmentRequest = Request<{
   courseId: string;
 }>;
 
-export default function EnrollmentRoutes(
-  app: Express,
-  db: typeof Database,
-) {
+export default function EnrollmentRoutes(app: Express, db: typeof Database) {
   const dao = EnrollmentsDao(db);
 
-  const getCurrentUserId = (
-    req: EnrollmentRequest,
-    res: Response,
-  ) => {
+  const getCurrentUserId = (req: EnrollmentRequest, res: Response) => {
     const currentUser = req.session.currentUser;
 
     if (!currentUser) {
@@ -26,23 +21,21 @@ export default function EnrollmentRoutes(
       return null;
     }
 
-    if (
-      req.params.userId !== "current" &&
-      req.params.userId !== currentUser._id
-    ) {
+    if (req.params.userId !== "current" && req.params.userId !== currentUser._id) {
       res.status(403).json({
         message: "You can only change your own enrollments",
       });
       return null;
     }
 
+    if (currentUser.role !== "STUDENT") {
+      res.sendStatus(403);
+      return null;
+    }
     return currentUser._id;
   };
 
-  const enrollIntoCourse = (
-    req: EnrollmentRequest,
-    res: Response,
-  ) => {
+  const enrollIntoCourse = (req: EnrollmentRequest, res: Response) => {
     const userId = getCurrentUserId(req, res);
 
     if (!userId) {
@@ -58,34 +51,25 @@ export default function EnrollmentRoutes(
       return;
     }
 
-    res.json(dao.enrollUserInCourse(userId, courseId));
+    const row = dao.enrollUserInCourse(userId, courseId);
+    saveDatabase();
+    res.json(row);
   };
 
-  const unenrollFromCourse = (
-    req: EnrollmentRequest,
-    res: Response,
-  ) => {
+  const unenrollFromCourse = (req: EnrollmentRequest, res: Response) => {
     const userId = getCurrentUserId(req, res);
 
     if (!userId) {
       return;
     }
 
-    dao.unenrollUserFromCourse(
-      userId,
-      req.params.courseId,
-    );
+    dao.unenrollUserFromCourse(userId, req.params.courseId);
 
+    saveDatabase();
     res.sendStatus(200);
   };
 
-  app.post(
-    "/api/users/:userId/courses/:courseId",
-    enrollIntoCourse,
-  );
+  app.post("/api/users/:userId/courses/:courseId", enrollIntoCourse);
 
-  app.delete(
-    "/api/users/:userId/courses/:courseId",
-    unenrollFromCourse,
-  );
+  app.delete("/api/users/:userId/courses/:courseId", unenrollFromCourse);
 }

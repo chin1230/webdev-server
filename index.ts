@@ -5,9 +5,21 @@ import session, { type SessionOptions } from "express-session";
 import Hello from "./Hello";
 import Lab5 from "./Lab5/index";
 import db from "./Kambaz/Database";
+import { refreshDatabase } from "./Kambaz/Database/persistence";
+import EnrollmentRoutes from "./Kambaz/Enrollments/routes";
 import UserRoutes from "./Kambaz/Users/routes";
 import CourseRoutes from "./Kambaz/Courses/routes";
 import ModuleRoutes from "./Kambaz/Modules/routes";
+import QuizRoutes from "./Kambaz/Quizzes/routes";
+import mongoose from "mongoose";
+
+
+const CONNECTION_STRING =
+  process.env.DATABASE_CONNECTION_STRING ||
+  "mongodb://127.0.0.1:27017/kambaz";
+
+await mongoose.connect(CONNECTION_STRING);
+console.log("MongoDB connected:", mongoose.connection.name);
 
 const app = express();
 
@@ -46,8 +58,14 @@ app.use(express.json());
 
 Lab5(app);
 Hello(app);
-UserRoutes(app, db);
+app.use("/api", (_req, _res, next) => {
+  refreshDatabase();
+  next();
+});
+UserRoutes(app);
+EnrollmentRoutes(app, db);
 CourseRoutes(app, db);
 ModuleRoutes(app, db);
+QuizRoutes(app, db);
 
 app.listen(process.env.PORT || 4000);
