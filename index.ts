@@ -63,7 +63,16 @@ Lab5(app);
 Lab6(app);
 Hello(app);
 
-app.use("/api", (_req, _res, next) => {
+app.use("/api", (req, res, next) => {
+  const signedIn = Boolean(req.session.currentUser);
+
+  res.once("finish", () => {
+    const route = req.route?.path ?? "(unmatched)";
+    console.log(
+      `[A6] ${req.method} ${route} ${res.statusCode} signedIn=${signedIn}`,
+    );
+  });
+
   refreshDatabase();
   next();
 });
