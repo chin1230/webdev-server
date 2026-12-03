@@ -5,6 +5,7 @@ const userSchema = new mongoose.Schema(
     _id: String,
     username: { type: String, required: true, unique: true },
     password: { type: String, required: true, select: false },
+    publicLabStudent: { type: Boolean, default: false },
     firstName: String,
     lastName: String,
     email: String,

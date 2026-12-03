@@ -2,6 +2,17 @@ import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { v4 as uuidv4 } from "uuid";
 import UserModel from "./model";
 
+export const publicA6Lab = process.env.A6_PUBLIC_LAB === "true";
+
+function userFilter(userId: string, practiceOnly: boolean) {
+  return practiceOnly
+    ? { _id: userId, publicLabStudent: true, role: "STUDENT" as const }
+    : { _id: userId };
+}
+
+export const isPublicLabStudent = (userId: string) =>
+  UserModel.exists(userFilter(userId, true));
+
 function hashPassword(password: string) {
   const salt = randomBytes(16).toString("hex");
   const hash = scryptSync(password, salt, 64).toString("hex");
@@ -43,6 +54,7 @@ function toProfile(user: InstanceType<typeof UserModel> | null) {
 }
 
 type Profile = NonNullable<ReturnType<typeof toProfile>>;
+
 type NewUser = Partial<Profile> & {
   username: string;
   password: string;
@@ -83,10 +95,11 @@ export default function UsersDao() {
     return toProfile(user);
   };
 
-  const createUser = async (input: NewUser) => {
+  const createUser = async (input: NewUser, practice = false) => {
     const user = await UserModel.create({
       ...input,
       _id: uuidv4(),
+      publicLabStudent: publicA6Lab && practice && input.role === "STUDENT",
       password: hashPassword(input.password),
     });
 
@@ -96,6 +109,7 @@ export default function UsersDao() {
   const updateUser = (
     userId: string,
     input: Omit<Partial<Profile>, "_id">,
+    practiceOnly = false,
   ) => {
     const { password, ...fields } = input;
     const user = password
@@ -103,14 +117,14 @@ export default function UsersDao() {
       : fields;
 
     return UserModel.updateOne(
-      { _id: userId },
+      userFilter(userId, practiceOnly),
       { $set: user },
       { runValidators: true },
     );
   };
 
-  const deleteUser = async (userId: string) =>
-    toProfile(await UserModel.findByIdAndDelete(userId));
+  const deleteUser = async (userId: string, practiceOnly = false) =>
+    toProfile(await UserModel.findOneAndDelete(userFilter(userId, practiceOnly)));
 
   return {
     findAllUsers,

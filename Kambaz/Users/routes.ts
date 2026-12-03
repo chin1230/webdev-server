@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from "express";
 import type Database from "../Database";
-import UsersDao from "./dao";
+import UsersDao, { publicA6Lab } from "./dao";
 
 type User = (typeof Database.users)[number];
 
@@ -67,7 +67,7 @@ export default function UserRoutes(app: Express) {
       newUser[field] = value.trim();
     }
 
-    const user = await dao.createUser(newUser);
+    const user = await dao.createUser(newUser, true);
     startSession(req, res, user);
   };
 
@@ -100,24 +100,25 @@ export default function UserRoutes(app: Express) {
   ) => {
     const { userId } = req.params;
     const sessionUser = req.session.currentUser;
+    const practiceOnly = publicA6Lab && !sessionUser;
 
-    if (!sessionUser) {
+    if (!sessionUser && !practiceOnly) {
       res.status(401).json({ message: "Not signed in" });
       return;
     }
 
-    const actor = await dao.findUserById(sessionUser._id);
+    const actor = sessionUser ? await dao.findUserById(sessionUser._id) : null;
 
-    if (!actor) {
+    if (sessionUser && !actor) {
       delete req.session.currentUser;
       res.status(401).json({ message: "Please sign in again" });
       return;
     }
 
-    const isSelf = actor._id === userId;
-    const isAdmin = actor.role === "ADMIN";
+    const isSelf = actor?._id === userId;
+    const isAdmin = actor?.role === "ADMIN";
 
-    if (!isSelf && !isAdmin) {
+    if (!isSelf && !isAdmin && !practiceOnly) {
       res.status(403).json({
         message: "You can only update your own profile",
       });
@@ -185,7 +186,18 @@ export default function UserRoutes(app: Express) {
     }
 
     try {
-      await dao.updateUser(userId, changes);
+      if (practiceOnly && !Object.keys(changes).length) {
+        res.status(400).json({ message: "Enter a profile field to update" });
+        return;
+      }
+
+      const result = await dao.updateUser(userId, changes, practiceOnly);
+
+      if (practiceOnly && !result.matchedCount) {
+        res.sendStatus(404);
+        return;
+      }
+
       const saved = await dao.findUserById(userId);
 
       if (!saved) {
@@ -251,15 +263,16 @@ export default function UserRoutes(app: Express) {
 
   app.post("/api/users", async (req, res) => {
     const currentUser = req.session.currentUser;
+    const practiceOnly = publicA6Lab && !currentUser;
 
-    if (!currentUser) {
+    if (!currentUser && !practiceOnly) {
       res.sendStatus(401);
       return;
     }
 
-    const admin = await dao.findUserById(currentUser._id);
+    const admin = currentUser ? await dao.findUserById(currentUser._id) : null;
 
-    if (admin?.role !== "ADMIN") {
+    if (!practiceOnly && admin?.role !== "ADMIN") {
       res.sendStatus(403);
       return;
     }
@@ -280,7 +293,7 @@ export default function UserRoutes(app: Express) {
     const roles = ["STUDENT", "TA", "FACULTY", "ADMIN"] as const;
     const role = roles.find((value) => value === (input.role ?? "STUDENT"));
 
-    if (!role) {
+    if (!role || (practiceOnly && role !== "STUDENT")) {
       res.status(400).json({ message: "Invalid role" });
       return;
     }
@@ -305,7 +318,7 @@ export default function UserRoutes(app: Express) {
     }
 
     try {
-      const saved = await dao.createUser(newUser);
+      const saved = await dao.createUser(newUser, practiceOnly);
       res.status(201).json(saved);
     } catch (error) {
       if (error instanceof Error && "code" in error && error.code === 11000) {
@@ -322,7 +335,7 @@ export default function UserRoutes(app: Express) {
   app.post("/api/users/signout", signout);
   app.put("/api/users/:userId", updateUser);
 
-  // 固定路径要注册在 /:userId 之前。
+  // 固定路径 /profile 要注册在 /:userId 之前。
   app.get("/api/users/profile", profile);
 
   app.get("/api/users/:userId", async (req, res) => {
@@ -339,27 +352,28 @@ export default function UserRoutes(app: Express) {
   app.delete("/api/users/:userId", async (req, res) => {
     const currentUser = req.session.currentUser;
 
-    if (!currentUser) {
+    if (!currentUser && !publicA6Lab) {
       res.sendStatus(401);
       return;
     }
 
-    const admin = await dao.findUserById(currentUser._id);
+    const admin = currentUser ? await dao.findUserById(currentUser._id) : null;
+    const practiceOnly = publicA6Lab && admin?.role !== "ADMIN";
 
-    if (admin?.role !== "ADMIN") {
+    if (!practiceOnly && admin?.role !== "ADMIN") {
       res.sendStatus(403);
       return;
     }
 
     const { userId } = req.params;
-    const deletedUser = await dao.deleteUser(userId);
+    const deletedUser = await dao.deleteUser(userId, practiceOnly);
 
     if (!deletedUser) {
       res.status(404).json({ message: "User not found" });
       return;
     }
 
-    if (userId === currentUser._id) {
+    if (userId === currentUser?._id) {
       delete req.session.currentUser;
     }
 
