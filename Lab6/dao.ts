@@ -12,14 +12,17 @@ export const findTodoById = (id: string) => {
   return TodoModel.findById(id).lean();
 };
 
-export const createTodo = (title: string) => {
-  return TodoModel.create({ title });
+export const createTodo = (title: string, completed = false) => {
+  return TodoModel.create({ title, completed });
 };
 
-export const setCompleted = (id: string, completed: boolean) => {
+export const updateTodo = (
+  id: string,
+  changes: { title?: string; completed?: boolean },
+) => {
   return TodoModel.findByIdAndUpdate(
     id,
-    { $set: { completed } },
+    { $set: changes },
     {
       returnDocument: "after",
       runValidators: true,

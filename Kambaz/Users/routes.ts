@@ -48,12 +48,26 @@ export default function UserRoutes(app: Express) {
       return;
     }
 
-    const user = await dao.createUser({
+    const newUser: Parameters<typeof dao.createUser>[0] = {
       role,
       username: name,
       password,
-    });
+    };
 
+    for (const field of ["firstName", "lastName", "email", "section"] as const) {
+      const value = req.body[field];
+
+      if (value === undefined) continue;
+
+      if (typeof value !== "string") {
+        res.status(400).json({ message: `Invalid ${field}` });
+        return;
+      }
+
+      newUser[field] = value.trim();
+    }
+
+    const user = await dao.createUser(newUser);
     startSession(req, res, user);
   };
 
@@ -115,6 +129,7 @@ export default function UserRoutes(app: Express) {
 
     for (const key of ["firstName", "lastName", "email", "section"] as const) {
       const value = input[key];
+
       if (value === undefined) continue;
 
       if (typeof value !== "string") {
@@ -278,6 +293,7 @@ export default function UserRoutes(app: Express) {
 
     for (const field of ["firstName", "lastName", "email", "section"] as const) {
       const value = input[field];
+
       if (value === undefined) continue;
 
       if (typeof value !== "string") {

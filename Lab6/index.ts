@@ -41,8 +41,8 @@ export default function Lab6(app: Express) {
     }
 
     const filter = completed === undefined ? undefined : completed === "true";
-
     const todos = await dao.findTodos(filter);
+
     res.json(todos);
   });
 
@@ -74,21 +74,45 @@ export default function Lab6(app: Express) {
       return;
     }
 
-    const todo = await dao.createTodo(title.trim());
+    const { completed = false } = req.body;
+
+    if (typeof completed !== "boolean") {
+      res.status(400).json({ message: "Completed must be true or false." });
+      return;
+    }
+
+    const todo = await dao.createTodo(title.trim(), completed);
     res.status(201).json(todo);
   });
 
   router.put("/todos/:id", async (req, res) => {
-    const completed = req.body?.completed;
+    const { title, completed } = req.body ?? {};
+    const changes: { title?: string; completed?: boolean } = {};
 
-    if (typeof completed !== "boolean") {
-      res.status(400).json({
-        message: "Completed must be true or false.",
-      });
+    if (title !== undefined) {
+      if (typeof title !== "string" || !title.trim()) {
+        res.status(400).json({ message: "Enter a title." });
+        return;
+      }
+
+      changes.title = title.trim();
+    }
+
+    if (completed !== undefined) {
+      if (typeof completed !== "boolean") {
+        res.status(400).json({ message: "Completed must be true or false." });
+        return;
+      }
+
+      changes.completed = completed;
+    }
+
+    if (title === undefined && completed === undefined) {
+      res.status(400).json({ message: "Provide a title or completed value." });
       return;
     }
 
-    const todo = await dao.setCompleted(req.params.id, completed);
+    const todo = await dao.updateTodo(req.params.id, changes);
 
     if (!todo) {
       res.status(404).json({ message: "Todo not found." });
