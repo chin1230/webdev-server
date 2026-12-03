@@ -5,6 +5,7 @@ import AttemptRoutes, { settleExpired } from "./attempts";
 import type Database from "../Database";
 import type { QuizDates } from "../Database";
 import QuizzesDao from "./dao";
+import EnrollmentsDao from "../Enrollments/dao";
 
 function isQuizDate(value: unknown): value is string | null {
   if (value === null) return true;
@@ -17,9 +18,10 @@ function isQuizDate(value: unknown): value is string | null {
 
 export default function QuizRoutes(app: Express, db: typeof Database) {
   const dao = QuizzesDao(db);
+  const enrollmentsDao = EnrollmentsDao();
   const quizzesPath = "/api/courses/:courseId/quizzes";
 
-  app.use(quizzesPath, (req, res, next) => {
+  app.use(quizzesPath, async (req, res, next) => {
     const user = req.session.currentUser;
 
     if (!user) {
@@ -27,9 +29,7 @@ export default function QuizRoutes(app: Express, db: typeof Database) {
       return;
     }
 
-    const belongsToCourse = db.enrollments.some(
-      (entry) => entry.user === user._id && entry.course === req.params.courseId,
-    );
+    const belongsToCourse = await enrollmentsDao.isEnrolled(user._id, req.params.courseId);
 
     if (!belongsToCourse) {
       res.sendStatus(403);

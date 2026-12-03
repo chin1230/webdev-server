@@ -1,25 +1,27 @@
 import { saveDatabase } from "../Database/persistence";
 import type { Express, Request, Response } from "express";
-import type Database from "../Database";
+import db from "../Database";
 import CoursesDao from "./dao";
 import EnrollmentsDao from "../Enrollments/dao";
 
-export default function CourseRoutes(app: Express, db: typeof Database) {
-  const dao = CoursesDao(db);
-  const enrollmentsDao = EnrollmentsDao(db);
+export default function CourseRoutes(app: Express) {
+  const dao = CoursesDao();
+  const enrollmentsDao = EnrollmentsDao();
 
-  function canEdit(user: { _id: string; role: string } | undefined, course: string) {
-    return (
-      user?.role === "FACULTY" &&
-      db.enrollments.some((e) => e.user === user._id && e.course === course)
-    );
-  }
-
-  const findAllCourses = (req: Request, res: Response) => {
-    res.json(dao.findAllCourses());
+  const findAllCourses = async (req: Request, res: Response) => {
+    const courses = await dao.findAllCourses();
+    res.send(courses);
   };
 
-  const findCoursesForEnrolledUser = (req: Request<{ userId: string }>, res: Response) => {
+  const findCourseById = async (
+    req: Request<{ courseId: string }>,
+    res: Response,
+  ) => {
+    const course = await dao.findCourseById(req.params.courseId);
+    res.json(course);
+  };
+
+  const findCoursesForEnrolledUser = async (req: Request<{ userId: string }>, res: Response) => {
     let { userId } = req.params;
 
     if (userId === "current") {
@@ -37,71 +39,69 @@ export default function CourseRoutes(app: Express, db: typeof Database) {
       res.sendStatus(403);
       return;
     }
-    res.json(dao.findCoursesForEnrolledUser(userId));
+    const courses = await enrollmentsDao.findCoursesForUser(userId);
+    res.json(courses);
   };
 
-  const createCourse = (req: Request, res: Response) => {
+  const createCourse = async (req: Request, res: Response) => {
+    const newCourse = await dao.createCourse(req.body);
     const currentUser = req.session.currentUser;
-
-    if (!currentUser) {
-      res.sendStatus(401);
-      return;
+    if (currentUser) {
+      try {
+        await enrollmentsDao.enrollUserInCourse(currentUser._id, newCourse._id);
+      } catch (error) {
+        await dao.deleteCourse(newCourse._id);
+        throw error;
+      }
     }
-
-    if (currentUser.role !== "FACULTY") {
-      res.sendStatus(403);
-      return;
-    }
-    const newCourse = dao.createCourse(req.body);
-
-    enrollmentsDao.enrollUserInCourse(currentUser._id, newCourse._id);
-
-    saveDatabase();
     res.json(newCourse);
   };
 
-  const deleteCourse = (req: Request<{ courseId: string }>, res: Response) => {
+  const deleteCourse = async (req: Request<{ courseId: string }>, res: Response) => {
     const { courseId } = req.params;
-
-    if (!canEdit(req.session.currentUser, courseId)) {
-      res.sendStatus(403);
-      return;
-    }
-    dao.deleteCourse(courseId);
     const removed = new Set(
       db.quizzes.filter((q) => q.course === courseId).map((q) => q._id),
     );
-    db.quizzes = db.quizzes.filter((q) => q.course !== courseId);
-    db.questions = db.questions.filter((q) => !removed.has(q.quiz));
-    db.quizAttempts = db.quizAttempts.filter((a) => a.course !== courseId);
-    db.drafts = db.drafts.filter((a) => a.course !== courseId);
-    saveDatabase();
+    const hasQuizData = removed.size > 0 ||
+      db.quizAttempts.some((a) => a.course === courseId) ||
+      db.drafts.some((a) => a.course === courseId);
+    if (hasQuizData) {
+      const user = req.session.currentUser;
+      if (user?.role !== "FACULTY" ||
+          !(await enrollmentsDao.isEnrolled(user._id, courseId))) {
+        res.sendStatus(403);
+        return;
+      }
+    }
 
-    res.sendStatus(200);
+    await enrollmentsDao.unenrollAllUsersFromCourse(courseId);
+    const status = await dao.deleteCourse(courseId);
+    if (hasQuizData) {
+      db.quizzes = db.quizzes.filter((q) => q.course !== courseId);
+      db.questions = db.questions.filter((q) => !removed.has(q.quiz));
+      db.quizAttempts = db.quizAttempts.filter((a) => a.course !== courseId);
+      db.drafts = db.drafts.filter((a) => a.course !== courseId);
+      saveDatabase();
+    }
+
+    res.send(status);
   };
 
-  const updateCourse = (req: Request<{ courseId: string }>, res: Response) => {
+  const updateCourse = async (req: Request<{ courseId: string }>, res: Response) => {
     const { courseId } = req.params;
-    if (!canEdit(req.session.currentUser, courseId)) {
-      res.sendStatus(403);
-      return;
-    }
-    const saved = dao.updateCourse(courseId, req.body);
-
-    if (!saved) {
-      res.status(404).json({
-        message: "Course not found",
-      });
-      return;
-    }
-
-    saveDatabase();
-    res.json(saved);
+    const courseUpdates = req.body;
+    const status = await dao.updateCourse(courseId, courseUpdates);
+    res.send(status);
   };
 
   app.get("/api/courses", findAllCourses);
+  app.get("/api/courses/:courseId", findCourseById);
   app.get("/api/users/:userId/courses", findCoursesForEnrolledUser);
-  app.post("/api/users/current/courses", createCourse);
+  app.get("/api/courses/:cid/users", async (req, res) => {
+    const users = await enrollmentsDao.findUsersForCourse(req.params.cid);
+    res.json(users);
+  });
+  app.post("/api/courses", createCourse);
   app.delete("/api/courses/:courseId", deleteCourse);
   app.put("/api/courses/:courseId", updateCourse);
 }

@@ -1,60 +1,27 @@
+import model from "./model";
 import { v4 as uuidv4 } from "uuid";
-import type Database from "../Database";
+import type { InferSchemaType } from "mongoose";
+import type schema from "./schema";
 
-type CourseModule = (typeof Database.modules)[number];
+type CourseModule = InferSchemaType<typeof schema>;
 
-export default function ModulesDao(db: typeof Database) {
+export default function ModulesDao() {
   function findModulesForCourse(courseId: string) {
-    const { modules } = db;
-
-    return modules.filter(
-      (module) => module.course === courseId,
-    );
+    return model.find({ course: courseId });
   }
 
-  function createModule(module: Omit<CourseModule, "_id">) {
-    const newModule = {
-      ...module,
-      _id: uuidv4(),
-    };
-
-    db.modules = [...db.modules, newModule];
-
-    return newModule;
+  function createModule(module: Partial<CourseModule>) {
+    const newModule = { ...module, _id: uuidv4() };
+    return model.create(newModule);
   }
 
   function deleteModule(moduleId: string) {
-    const { modules } = db;
-
-    db.modules = modules.filter(
-      (module) => module._id !== moduleId,
-    );
+    return model.deleteOne({ _id: moduleId });
   }
 
-  function updateModule(
-    moduleId: string,
-    moduleUpdates: Partial<CourseModule>,
-  ) {
-    const module = db.modules.find(
-      (module) => module._id === moduleId,
-    );
-
-    if (!module) {
-      return null;
-    }
-
-    Object.assign(module, moduleUpdates, {
-      _id: moduleId,
-      course: module.course,
-    });
-
-    return module;
+  function updateModule(moduleId: string, moduleUpdates: Partial<CourseModule>) {
+    return model.updateOne({ _id: moduleId }, { $set: moduleUpdates });
   }
 
-  return {
-    findModulesForCourse,
-    createModule,
-    deleteModule,
-    updateModule,
-  };
+  return { findModulesForCourse, createModule, deleteModule, updateModule };
 }

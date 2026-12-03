@@ -10,6 +10,8 @@ function hashPassword(password: string) {
 
 function matchesPassword(password: string, stored: string) {
   if (!stored) return false;
+
+  // 兼容从课程 users.json 导入的账号。
   if (!stored.startsWith("scrypt:")) return stored === password;
 
   const [, salt, hash] = stored.split(":");
@@ -41,7 +43,10 @@ function toProfile(user: InstanceType<typeof UserModel> | null) {
 }
 
 type Profile = NonNullable<ReturnType<typeof toProfile>>;
-type NewUser = Partial<Profile> & { username: string; password: string };
+type NewUser = Partial<Profile> & {
+  username: string;
+  password: string;
+};
 
 export default function UsersDao() {
   const findAllUsers = async () => {
@@ -88,31 +93,24 @@ export default function UsersDao() {
     return toProfile(user);
   };
 
-  const updateUser = async (id: string, input: Partial<Profile>) => {
-    const user = await UserModel.findByIdAndUpdate(
-      id,
-      {
-        $set: {
-          username: input.username,
-          firstName: input.firstName,
-          lastName: input.lastName,
-          email: input.email,
-          dob: input.dob,
-          role: input.role,
-          loginId: input.loginId,
-          section: input.section,
-          lastActivity: input.lastActivity,
-          totalActivity: input.totalActivity,
-          password: input.password ? hashPassword(input.password) : undefined,
-        },
-      },
-      { returnDocument: "after", runValidators: true },
-    );
+  const updateUser = (
+    userId: string,
+    input: Omit<Partial<Profile>, "_id">,
+  ) => {
+    const { password, ...fields } = input;
+    const user = password
+      ? { ...fields, password: hashPassword(password) }
+      : fields;
 
-    return toProfile(user);
+    return UserModel.updateOne(
+      { _id: userId },
+      { $set: user },
+      { runValidators: true },
+    );
   };
 
-  const deleteUser = (id: string) => UserModel.deleteOne({ _id: id }).exec();
+  const deleteUser = async (userId: string) =>
+    toProfile(await UserModel.findByIdAndDelete(userId));
 
   return {
     findAllUsers,

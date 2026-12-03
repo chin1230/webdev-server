@@ -2,17 +2,20 @@ import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import session, { type SessionOptions } from "express-session";
+import mongoose from "mongoose";
+
 import Hello from "./Hello";
 import Lab5 from "./Lab5/index";
+import Lab6 from "./Lab6/index";
+
 import db from "./Kambaz/Database";
 import { refreshDatabase } from "./Kambaz/Database/persistence";
 import EnrollmentRoutes from "./Kambaz/Enrollments/routes";
 import UserRoutes from "./Kambaz/Users/routes";
 import CourseRoutes from "./Kambaz/Courses/routes";
 import ModuleRoutes from "./Kambaz/Modules/routes";
+import AssignmentRoutes from "./Kambaz/Assignments/routes";
 import QuizRoutes from "./Kambaz/Quizzes/routes";
-import mongoose from "mongoose";
-
 
 const CONNECTION_STRING =
   process.env.DATABASE_CONNECTION_STRING ||
@@ -57,15 +60,19 @@ app.use(session(sessionOptions));
 app.use(express.json());
 
 Lab5(app);
+Lab6(app);
 Hello(app);
+
 app.use("/api", (_req, _res, next) => {
   refreshDatabase();
   next();
 });
+
 UserRoutes(app);
-EnrollmentRoutes(app, db);
-CourseRoutes(app, db);
-ModuleRoutes(app, db);
+EnrollmentRoutes(app);
+CourseRoutes(app);
+ModuleRoutes(app);
+AssignmentRoutes(app);
 QuizRoutes(app, db);
 
 app.listen(process.env.PORT || 4000);

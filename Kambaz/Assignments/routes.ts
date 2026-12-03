@@ -1,27 +1,24 @@
 import type { Express, Request, Response } from "express";
-import type Database from "../Database";
 import AssignmentsDao from "./dao";
 
-export default function AssignmentRoutes(
-  app: Express,
-  db: typeof Database,
-) {
-  const dao = AssignmentsDao(db);
+export default function AssignmentRoutes(app: Express) {
+  const dao = AssignmentsDao();
 
-  const findAssignmentsForCourse = (
+  const findAssignmentsForCourse = async (
     req: Request<{ courseId: string }>,
     res: Response,
   ) => {
     const { courseId } = req.params;
 
-    res.json(dao.findAssignmentsForCourse(courseId));
+    const assignments = await dao.findAssignmentsForCourse(courseId);
+    res.json(assignments);
   };
 
-  const createAssignmentForCourse = (
+  const createAssignmentForCourse = async (
     req: Request<{ courseId: string }>,
     res: Response,
   ) => {
-    const created = dao.createAssignment({
+    const created = await dao.createAssignment({
       ...req.body,
       course: req.params.courseId,
     });
@@ -29,11 +26,11 @@ export default function AssignmentRoutes(
     res.json(created);
   };
 
-  const updateAssignment = (
+  const updateAssignment = async (
     req: Request<{ assignmentId: string }>,
     res: Response,
   ) => {
-    const saved = dao.updateAssignment(
+    const saved = await dao.updateAssignment(
       req.params.assignmentId,
       req.body,
     );
@@ -48,11 +45,11 @@ export default function AssignmentRoutes(
     res.json(saved);
   };
 
-  const deleteAssignment = (
+  const deleteAssignment = async (
     req: Request<{ assignmentId: string }>,
     res: Response,
   ) => {
-    dao.deleteAssignment(req.params.assignmentId);
+    await dao.deleteAssignment(req.params.assignmentId);
 
     res.sendStatus(200);
   };

@@ -29,9 +29,7 @@ export default function UserRoutes(app: Express) {
       !username.trim() ||
       !password
     ) {
-      res.status(400).json({
-        message: "Username and password are required",
-      });
+      res.status(400).json({ message: "Username and password are required" });
       return;
     }
 
@@ -68,9 +66,7 @@ export default function UserRoutes(app: Express) {
       !username.trim() ||
       !password
     ) {
-      res.status(400).json({
-        message: "Username and password are required",
-      });
+      res.status(400).json({ message: "Username and password are required" });
       return;
     }
 
@@ -119,7 +115,6 @@ export default function UserRoutes(app: Express) {
 
     for (const key of ["firstName", "lastName", "email", "section"] as const) {
       const value = input[key];
-
       if (value === undefined) continue;
 
       if (typeof value !== "string") {
@@ -175,7 +170,8 @@ export default function UserRoutes(app: Express) {
     }
 
     try {
-      const saved = await dao.updateUser(userId, changes);
+      await dao.updateUser(userId, changes);
+      const saved = await dao.findUserById(userId);
 
       if (!saved) {
         res.status(404).json({ message: "User not found" });
@@ -247,6 +243,7 @@ export default function UserRoutes(app: Express) {
     }
 
     const admin = await dao.findUserById(currentUser._id);
+
     if (admin?.role !== "ADMIN") {
       res.sendStatus(403);
       return;
@@ -279,12 +276,7 @@ export default function UserRoutes(app: Express) {
       role,
     };
 
-    for (const field of [
-      "firstName",
-      "lastName",
-      "email",
-      "section",
-    ] as const) {
+    for (const field of ["firstName", "lastName", "email", "section"] as const) {
       const value = input[field];
       if (value === undefined) continue;
 
@@ -308,11 +300,13 @@ export default function UserRoutes(app: Express) {
       throw error;
     }
   });
+
   app.post("/api/users/signup", signup);
   app.post("/api/users/signin", signin);
   app.post("/api/users/signout", signout);
   app.put("/api/users/:userId", updateUser);
 
+  // 固定路径要注册在 /:userId 之前。
   app.get("/api/users/profile", profile);
 
   app.get("/api/users/:userId", async (req, res) => {
@@ -342,9 +336,9 @@ export default function UserRoutes(app: Express) {
     }
 
     const { userId } = req.params;
-    const result = await dao.deleteUser(userId);
+    const deletedUser = await dao.deleteUser(userId);
 
-    if (result.deletedCount === 0) {
+    if (!deletedUser) {
       res.status(404).json({ message: "User not found" });
       return;
     }
@@ -353,6 +347,6 @@ export default function UserRoutes(app: Express) {
       delete req.session.currentUser;
     }
 
-    res.sendStatus(204);
+    res.json(deletedUser);
   });
 }
