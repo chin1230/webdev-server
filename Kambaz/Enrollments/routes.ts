@@ -28,7 +28,7 @@ export default function EnrollmentRoutes(app: Express) {
 
     const uid = req.params.uid === "current" ? user._id : req.params.uid;
 
-    if (uid !== user._id) {
+    if (uid !== user._id || user.role !== "STUDENT") {
       res.sendStatus(403);
       return;
     }

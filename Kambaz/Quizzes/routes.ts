@@ -6,6 +6,7 @@ import type Database from "../Database";
 import type { QuizDates } from "../Database";
 import QuizzesDao from "./dao";
 import EnrollmentsDao from "../Enrollments/dao";
+import CourseModel from "../Courses/model";
 
 function isQuizDate(value: unknown): value is string | null {
   if (value === null) return true;
@@ -29,7 +30,17 @@ export default function QuizRoutes(app: Express, db: typeof Database) {
       return;
     }
 
-    const belongsToCourse = await enrollmentsDao.isEnrolled(user._id, req.params.courseId);
+    const { courseId } = req.params;
+    let belongsToCourse = false;
+
+    if (user.role === "FACULTY") {
+      belongsToCourse = Boolean(await CourseModel.exists({
+        _id: courseId,
+        createdBy: user._id,
+      }));
+    } else if (user.role === "STUDENT") {
+      belongsToCourse = Boolean(await enrollmentsDao.isEnrolled(user._id, courseId));
+    }
 
     if (!belongsToCourse) {
       res.sendStatus(403);

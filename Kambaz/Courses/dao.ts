@@ -13,7 +13,10 @@ export default function CoursesDao() {
     return model.findById(courseId);
   }
 
-  function createCourse(course: Omit<Course, "_id">) {
+  function createCourse(course: Partial<Omit<Course, "_id">> & {
+    createdBy?: string;
+    publicLabCourse: boolean;
+  }) {
     const newCourse = { ...course, _id: uuidv4() };
     return model.create(newCourse);
   }
