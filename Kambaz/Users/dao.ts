@@ -22,7 +22,6 @@ function hashPassword(password: string) {
 function matchesPassword(password: string, stored: string) {
   if (!stored) return false;
 
-  // 兼容从课程 users.json 导入的账号。
   if (!stored.startsWith("scrypt:")) return stored === password;
 
   const [, salt, hash] = stored.split(":");

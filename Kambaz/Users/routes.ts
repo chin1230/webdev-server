@@ -335,7 +335,6 @@ export default function UserRoutes(app: Express) {
   app.post("/api/users/signout", signout);
   app.put("/api/users/:userId", updateUser);
 
-  // 固定路径 /profile 要注册在 /:userId 之前。
   app.get("/api/users/profile", profile);
 
   app.get("/api/users/:userId", async (req, res) => {
